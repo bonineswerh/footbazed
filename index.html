@@ -1,0 +1,2260 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>FOOTBAZED — футбольный дневник</title>
+    <!-- Telegram Web App SDK -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <!-- Supabase JS (используем unpkg для надёжности) -->
+    <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+    <!-- Библиотека цензуры -->
+    <script src="https://cdn.jsdelivr.net/npm/@kpachbiu/censure-js@1.7.6/dist/index.umd.js"></script>
+    <!-- Markdown -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <!-- PapaParse для CSV экспорта -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <style>
+        /* ===== CSS-ПЕРЕМЕННЫЕ (ТЁМНАЯ ТЕМА) ===== */
+        :root {
+            --bg-primary: #0c0f1c;
+            --bg-secondary: #1a1e2c;
+            --bg-tertiary: #0f1320;
+            --text-primary: #e0e0e0;
+            --text-secondary: #a0a8c0;
+            --accent: #3ccf91;
+            --accent-hover: #2daa78;
+            --border: #2f354a;
+            --danger: #e74c3c;
+            --warning: #f1c40f;
+            --success: #3ccf91;
+            --font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+            --border-radius: 40px;
+            --card-radius: 20px;
+            --transition: 0.2s ease;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: var(--font-family);
+        }
+
+        body {
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+            position: relative;
+            padding-bottom: 80px;
+        }
+
+        .app-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 16px 16px 8px;
+            background: var(--bg-primary);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .logo {
+            font-size: 24px;
+            font-weight: 700;
+            color: var(--accent);
+            letter-spacing: -0.5px;
+        }
+
+        .support-button {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: var(--border-radius);
+            padding: 8px 16px;
+            font-size: 14px;
+            color: var(--text-secondary);
+            text-decoration: none;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: var(--transition);
+        }
+
+        .support-button:hover {
+            background: var(--border);
+            color: var(--text-primary);
+        }
+
+        .tg-user {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: var(--bg-secondary);
+            padding: 6px 16px;
+            border-radius: 40px;
+            font-size: 14px;
+        }
+
+        .tg-avatar {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+        }
+
+        .main-content {
+            flex: 1;
+            padding: 16px;
+            padding-bottom: 0;
+            max-width: 900px;
+            margin: 0 auto;
+            width: 100%;
+        }
+
+        .bottom-nav {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: var(--bg-primary);
+            border-top: 1px solid var(--border);
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            padding: 8px 16px;
+            padding-bottom: env(safe-area-inset-bottom, 8px);
+            backdrop-filter: blur(10px);
+            z-index: 1000;
+        }
+
+        .nav-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            background: transparent;
+            border: none;
+            color: var(--text-secondary);
+            font-size: 12px;
+            padding: 8px 12px;
+            border-radius: 30px;
+            transition: var(--transition);
+            cursor: pointer;
+            flex: 1;
+            max-width: 120px;
+        }
+
+        .nav-item.active {
+            background: var(--accent);
+            color: var(--bg-primary);
+            font-weight: 600;
+        }
+
+        .nav-icon {
+            font-size: 22px;
+            line-height: 1;
+        }
+
+        .match-card {
+            background: var(--bg-secondary);
+            border-radius: var(--card-radius);
+            padding: 20px;
+            margin-bottom: 18px;
+            border: 1px solid var(--border);
+            transition: var(--transition);
+        }
+
+        .match-card:hover {
+            border-color: var(--accent);
+        }
+
+        .match-card.live {
+            border-left: 5px solid var(--danger);
+        }
+
+        .match-header {
+            display: flex;
+            justify-content: space-between;
+            color: var(--text-secondary);
+            font-size: 14px;
+            margin-bottom: 12px;
+        }
+
+        .league {
+            background: var(--border);
+            padding: 4px 12px;
+            border-radius: 30px;
+            color: #fff;
+        }
+
+        .teams {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin: 16px 0;
+        }
+
+        .team {
+            text-align: center;
+            width: 40%;
+        }
+
+        .team-name {
+            font-weight: 600;
+            font-size: 18px;
+            color: #fff;
+        }
+
+        .score {
+            font-size: 28px;
+            font-weight: 700;
+            color: var(--accent);
+            background: var(--bg-tertiary);
+            padding: 8px 18px;
+            border-radius: 40px;
+        }
+
+        .match-meta {
+            display: flex;
+            gap: 12px;
+            color: var(--text-secondary);
+            font-size: 13px;
+            margin-bottom: 8px;
+            flex-wrap: wrap;
+        }
+
+        .rating-block {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 16px;
+            padding-top: 16px;
+            border-top: 1px solid var(--border);
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .rating-badge {
+            background: var(--border);
+            padding: 6px 14px;
+            border-radius: 30px;
+            font-size: 15px;
+        }
+
+        .best-player-badge {
+            background: var(--warning);
+            color: var(--bg-primary);
+            padding: 6px 14px;
+            border-radius: 30px;
+            font-size: 15px;
+            font-weight: 600;
+        }
+
+        .btn-rate {
+            background: var(--accent);
+            color: var(--bg-primary);
+            border: none;
+            padding: 10px 24px;
+            border-radius: 40px;
+            font-weight: 600;
+            font-size: 15px;
+            cursor: pointer;
+            transition: var(--transition);
+        }
+
+        .btn-rate:hover {
+            background: var(--accent-hover);
+            transform: scale(0.98);
+        }
+
+        .live-chat-container {
+            background: var(--bg-tertiary);
+            border-radius: 16px;
+            margin-top: 16px;
+            padding: 16px;
+        }
+
+        .chat-message {
+            display: flex;
+            gap: 12px;
+            padding: 12px 0;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .chat-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: var(--border);
+        }
+
+        .chat-content {
+            flex: 1;
+        }
+
+        .chat-meta {
+            display: flex;
+            justify-content: space-between;
+            color: var(--text-secondary);
+            font-size: 13px;
+            margin-bottom: 4px;
+        }
+
+        .chat-name {
+            font-weight: 600;
+            color: var(--accent);
+            cursor: pointer;
+        }
+
+        .chat-text {
+            color: #fff;
+            word-break: break-word;
+        }
+
+        .like-btn {
+            background: transparent;
+            border: 1px solid var(--border);
+            color: var(--text-secondary);
+            padding: 4px 12px;
+            border-radius: 30px;
+            font-size: 13px;
+            cursor: pointer;
+            transition: var(--transition);
+        }
+
+        .like-btn.liked {
+            background: var(--accent);
+            color: var(--bg-primary);
+            border-color: var(--accent);
+        }
+
+        .filter-bar {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        .filter-select {
+            background: var(--bg-secondary);
+            color: #fff;
+            border: 1px solid var(--border);
+            padding: 10px 16px;
+            border-radius: 40px;
+            font-size: 14px;
+            flex: 1;
+            min-width: 140px;
+        }
+
+        .live-toggle {
+            background: #2c3e50;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 40px;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .live-toggle.active {
+            background: var(--danger);
+        }
+
+        .profile-header {
+            display: flex;
+            gap: 20px;
+            align-items: center;
+            margin-bottom: 24px;
+            flex-wrap: wrap;
+        }
+
+        .profile-avatar {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            background: var(--border);
+        }
+
+        .profile-stats {
+            display: flex;
+            gap: 24px;
+            flex-wrap: wrap;
+        }
+
+        .stat-item {
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 24px;
+            font-weight: 700;
+            color: var(--accent);
+        }
+
+        .stat-label {
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+
+        .bio {
+            background: var(--bg-tertiary);
+            padding: 16px;
+            border-radius: 16px;
+            margin: 16px 0;
+        }
+
+        .favorites {
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+            margin-bottom: 16px;
+        }
+
+        .signature {
+            margin-top: 16px;
+            padding: 12px;
+            background: var(--bg-tertiary);
+            border-radius: 12px;
+            border-left: 4px solid var(--accent);
+        }
+
+        .friends-tabs {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 20px;
+            background: var(--bg-secondary);
+            padding: 6px;
+            border-radius: 40px;
+        }
+
+        .friends-tab {
+            flex: 1;
+            background: transparent;
+            border: none;
+            color: var(--text-secondary);
+            padding: 10px;
+            border-radius: 40px;
+            font-size: 15px;
+            cursor: pointer;
+        }
+
+        .friends-tab.active {
+            background: var(--accent);
+            color: var(--bg-primary);
+        }
+
+        .search-box {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .search-input {
+            flex: 1;
+            padding: 14px;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border);
+            border-radius: 40px;
+            color: #fff;
+            font-size: 16px;
+        }
+
+        .user-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 0;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .user-row:last-child {
+            border-bottom: none;
+        }
+
+        .btn, button {
+            background: var(--accent);
+            color: var(--bg-primary);
+            border: none;
+            padding: 10px 20px;
+            border-radius: 40px;
+            font-weight: 600;
+            font-size: 15px;
+            cursor: pointer;
+            transition: var(--transition);
+        }
+
+        .btn-follow {
+            background: var(--border);
+            color: #fff;
+        }
+
+        .btn-follow:hover {
+            background: var(--accent);
+            color: var(--bg-primary);
+        }
+
+        .modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.8);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 2000;
+        }
+
+        .modal.hidden {
+            display: none;
+        }
+
+        .modal-content {
+            background: var(--bg-secondary);
+            padding: 24px;
+            border-radius: 24px;
+            width: 90%;
+            max-width: 600px;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+
+        .close {
+            float: right;
+            font-size: 28px;
+            cursor: pointer;
+            color: var(--text-secondary);
+        }
+
+        .team-section {
+            margin: 20px 0 10px;
+            padding: 10px;
+            background: var(--bg-tertiary);
+            border-radius: 16px;
+        }
+
+        .team-section-title {
+            font-weight: 600;
+            color: var(--accent);
+            margin-bottom: 12px;
+        }
+
+        .player-rating-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .player-info {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .player-name {
+            font-weight: 600;
+            color: #fff;
+        }
+
+        .player-meta {
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        .rating-input {
+            width: 70px;
+            padding: 8px;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            color: #fff;
+            text-align: center;
+        }
+
+        .onboarding-list {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            margin-bottom: 32px;
+            text-align: left;
+        }
+
+        .onboarding-item {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+
+        .onboarding-number {
+            background: var(--accent);
+            color: var(--bg-primary);
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 40px;
+            color: var(--text-secondary);
+            background: var(--bg-secondary);
+            border-radius: 20px;
+        }
+
+        .error-text {
+            color: var(--danger);
+            font-size: 13px;
+            margin-top: 4px;
+        }
+
+        .success-text {
+            color: var(--accent);
+            font-size: 13px;
+            margin-top: 4px;
+        }
+
+        @media (max-width: 480px) {
+            .teams {
+                flex-direction: column;
+                gap: 10px;
+            }
+            .team {
+                width: 100%;
+            }
+            .score {
+                order: -1;
+            }
+            .filter-bar {
+                flex-direction: column;
+            }
+            .filter-select {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- ШАПКА -->
+    <div class="app-header">
+        <div class="logo">⚽ FOOTBAZED</div>
+        <a href="https://t.me/FootbazedBot" target="_blank" class="support-button">
+            <span>❓</span> Поддержка
+        </a>
+    </div>
+
+    <!-- ОСНОВНОЙ КОНТЕНТ -->
+    <div class="main-content" id="content">
+        🔄 Загрузка FOOTBAZED...
+    </div>
+
+    <!-- НИЖНЯЯ НАВИГАЦИЯ -->
+    <div class="bottom-nav">
+        <button id="nav-matches" class="nav-item active">
+            <span class="nav-icon">📋</span>
+            <span>Матчи</span>
+        </button>
+        <button id="nav-friends" class="nav-item">
+            <span class="nav-icon">👥</span>
+            <span>Друзья</span>
+        </button>
+        <button id="nav-profile" class="nav-item">
+            <span class="nav-icon">👤</span>
+            <span>Профиль</span>
+        </button>
+    </div>
+
+    <!-- МОДАЛКА ОЦЕНКИ МАТЧА -->
+    <div id="rating-modal" class="modal hidden">
+        <div class="modal-content">
+            <span class="close">&times;</span>
+            <h2 style="color:#fff; margin-bottom:16px;">⚽ Оценить матч</h2>
+            <form id="rating-form">
+                <input type="hidden" id="match-id">
+                
+                <h3 style="color:var(--accent); margin:20px 0 10px;">📋 Оценки матча (необязательно)</h3>
+                <label>Оценка матча (1-10)</label>
+                <input type="number" id="match-rating" min="1" max="10" style="width:100%; padding:12px; background:var(--bg-tertiary); border:1px solid var(--border); border-radius:12px; color:#fff;">
+
+                <label>Оценка хозяев (1-10)</label>
+                <input type="number" id="home-rating" min="1" max="10" style="width:100%; padding:12px; background:var(--bg-tertiary); border:1px solid var(--border); border-radius:12px; color:#fff;">
+
+                <label>Оценка гостей (1-10)</label>
+                <input type="number" id="away-rating" min="1" max="10" style="width:100%; padding:12px; background:var(--bg-tertiary); border:1px solid var(--border); border-radius:12px; color:#fff;">
+
+                <label>Оценка судейства (1-10)</label>
+                <input type="number" id="referee-rating" min="1" max="10" style="width:100%; padding:12px; background:var(--bg-tertiary); border:1px solid var(--border); border-radius:12px; color:#fff;">
+
+                <label>Оценка тренера хозяев (1-10)</label>
+                <input type="number" id="home-coach-rating" min="1" max="10" style="width:100%; padding:12px; background:var(--bg-tertiary); border:1px solid var(--border); border-radius:12px; color:#fff;">
+
+                <label>Оценка тренера гостей (1-10)</label>
+                <input type="number" id="away-coach-rating" min="1" max="10" style="width:100%; padding:12px; background:var(--bg-tertiary); border:1px solid var(--border); border-radius:12px; color:#fff;">
+
+                <h3 style="color:var(--accent); margin:30px 0 10px;">👥 Оценки игроков</h3>
+                <p style="color:var(--text-secondary); font-size:14px; margin-bottom:16px;">Оцените каждого игрока по желанию. Поле можно оставить пустым.</p>
+                <div id="players-ratings-container"></div>
+
+                <h3 style="color:var(--accent); margin:20px 0 10px;">🏷️ Теги</h3>
+                <div id="tags-container" style="display:flex; flex-wrap:wrap; gap:10px; margin-top:10px;"></div>
+
+                <label>Комментарий</label>
+                <textarea id="comment" rows="3" placeholder="Ваше мнение о матче..." style="width:100%; padding:12px; background:var(--bg-tertiary); border:1px solid var(--border); border-radius:12px; color:#fff; margin-top:8px;"></textarea>
+                <div id="comment-error" class="error-text" style="display:none;"></div>
+
+                <button type="submit" style="width:100%; margin-top:30px; padding:14px; background:var(--accent); color:var(--bg-primary); border:none; border-radius:40px; font-weight:600; font-size:16px; cursor:pointer;">⭐ Сохранить все оценки</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- МОДАЛКА РЕДАКТИРОВАНИЯ ПРОФИЛЯ -->
+    <div id="profile-edit-modal" class="modal hidden">
+        <div class="modal-content">
+            <span class="close" onclick="document.getElementById('profile-edit-modal').classList.add('hidden')">&times;</span>
+            <h2 style="color:#fff; margin-bottom:16px;">⚙️ Настройки профиля FOOTBAZED</h2>
+            <form id="profile-edit-form">
+                <label>Никнейм (уникальный)</label>
+                <input type="text" id="edit-display-name" required pattern="[A-Za-zА-Яа-я0-9_]{3,20}" style="width:100%; padding:12px; background:var(--bg-tertiary); border:1px solid var(--border); border-radius:12px; color:#fff;">
+                <div id="display-name-error" class="error-text"></div>
+
+                <label style="margin-top:16px;">О себе (Markdown)</label>
+                <textarea id="edit-bio" rows="4" style="width:100%; padding:12px; background:var(--bg-tertiary); border:1px solid var(--border); border-radius:12px; color:#fff;"></textarea>
+
+                <label style="margin-top:16px;">
+                    <input type="checkbox" id="edit-show-recent"> Показывать последние оценки в профиле
+                </label>
+
+                <button type="submit" style="width:100%; margin-top:24px; padding:14px; background:var(--accent); border:none; border-radius:40px; font-weight:600;">💾 Сохранить</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ПРИВЕТСТВЕННЫЙ ЭКРАН -->
+    <div id="onboarding-modal" class="modal hidden">
+        <div class="modal-content" style="max-width: 500px; text-align: center; padding: 30px;">
+            <span class="close" onclick="document.getElementById('onboarding-modal').classList.add('hidden')">&times;</span>
+            <div style="font-size: 60px; margin-bottom: 20px;">⚽</div>
+            <h2 style="color: var(--accent); margin-bottom: 16px;">Добро пожаловать в FOOTBAZED!</h2>
+            <p style="color: var(--text-secondary); margin-bottom: 24px; font-size: 16px;">
+                Социальный футбольный дневник — фиксируй свою историю оценок.
+            </p>
+            
+            <div class="onboarding-list">
+                <div class="onboarding-item">
+                    <span class="onboarding-number">1</span>
+                    <span style="color: #fff;">Оценивай матчи, судей, тренеров и <b>каждого игрока</b></span>
+                </div>
+                <div class="onboarding-item">
+                    <span class="onboarding-number">2</span>
+                    <span style="color: #fff;">Общайся в <b>LIVE-чатах</b> во время матчей</span>
+                </div>
+                <div class="onboarding-item">
+                    <span class="onboarding-number">3</span>
+                    <span style="color: #fff;">Добавляй друзей, сравнивай вкусы, следи за лентой</span>
+                </div>
+                <div class="onboarding-item">
+                    <span class="onboarding-number">4</span>
+                    <span style="color: #fff;">Смотри <b>честные рейтинги</b> — байесовское среднее</span>
+                </div>
+                <div class="onboarding-item">
+                    <span class="onboarding-number">5</span>
+                    <span style="color: #fff;"><b>Экспортируй статистику</b> — сохраняй всю историю в JSON/CSV и делись с друзьями</span>
+                </div>
+            </div>
+
+            <button id="onboarding-start-btn" class="btn" style="width: 100%; padding: 16px; font-size: 18px;">
+                🚀 Начать
+            </button>
+            <p style="color: var(--text-secondary); font-size: 13px; margin-top: 16px;">
+                Ты всегда сможешь найти помощь в кнопке «Поддержка» в правом верхнем углу.
+            </p>
+        </div>
+    </div>
+
+    <script>
+        // ========== ГЛОБАЛЬНЫЕ ФУНКЦИИ (XSS, ЦЕНЗУРА, ЭКСПОРТ) ==========
+        window.escapeHTML = function(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        };
+
+        // Инициализация цензуры
+        window.censor = null;
+        try {
+            if (typeof Censure !== 'undefined') {
+                window.censor = new Censure();
+                console.log('✅ Цензура инициализирована');
+                window.censor.addWords(['расист','нацист','фашист','хохол','кацап']);
+            } else {
+                console.warn('⚠️ Библиотека цензуры не загружена');
+            }
+        } catch (e) {
+            console.error('Ошибка инициализации цензуры:', e);
+        }
+
+        window.normalizeText = function(text) {
+            if (!text) return '';
+            return text
+                .toLowerCase()
+                .replace(/0/g,'о').replace(/1/g,'l').replace(/3/g,'з')
+                .replace(/4/g,'а').replace(/6/g,'б').replace(/8/g,'в')
+                .replace(/@/g,'а').replace(/\$/g,'с').replace(/#/g,'н')
+                .replace(/\+/g,'т')
+                .replace(/[.,!?;:()\[\]{}<>"'\-\s]/g,' ')
+                .replace(/\s+/g,' ').trim();
+        };
+
+        window.isTextClean = function(text) {
+            if (!text || !window.censor) return true;
+            if (text.trim() === '') return true;
+            const normalized = window.normalizeText(text);
+            return !window.censor.isBad(normalized);
+        };
+
+        window.filterProfanity = function(text) {
+            if (!text || !window.censor) return text;
+            return window.censor.replace(text);
+        };
+
+        // ========== ГЛОБАЛЬНОЕ СОСТОЯНИЕ ==========
+        const AppState = {
+            currentUser: null,
+            allPlayers: [],
+            allTags: [],
+            allLeagues: [],
+            allTeams: [],
+            currentFilters: {
+                league_id: 'all',
+                team_id: 'all',
+                status: 'all',
+                live_mode: false
+            },
+            supabase: null
+        };
+
+        // ========== ОСНОВНОЕ ПРИЛОЖЕНИЕ ==========
+        (async function() {
+            try {
+                // ========== SUPABASE (ВАШИ КЛЮЧИ) ==========
+                const SUPABASE_URL = 'https://xidhhglwszldtmtiqohv.supabase.co';
+                const SUPABASE_ANON_KEY = 'sb_publishable_sEQ-QNg37CHC7xIcdn8nQw_nhx7o8ZY';
+                
+                // Используем createClient из глобального supabase
+                const { createClient } = supabase;
+                AppState.supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+                // ========== TELEGRAM / ПОЛЬЗОВАТЕЛЬ ==========
+                let tg = window.Telegram?.WebApp;
+                if (tg) {
+                    tg.expand();
+                    tg.ready();
+                    tg.enableClosingConfirmation();
+                }
+
+                let currentUser = null;
+                const tgUser = tg?.initDataUnsafe?.user;
+
+                async function initUser() {
+                    try {
+                        if (tgUser) {
+                            let { data: user } = await AppState.supabase
+                                .from('users')
+                                .select('*')
+                                .eq('id', tgUser.id)
+                                .single();
+
+                            if (!user) {
+                                const displayName = tgUser.username || `user_${tgUser.id}`;
+                                const { data: newUser, error } = await AppState.supabase
+                                    .from('users')
+                                    .insert({
+                                        id: tgUser.id,
+                                        username: tgUser.username,
+                                        display_name: displayName,
+                                        last_seen: new Date()
+                                    })
+                                    .select()
+                                    .single();
+                                if (error) {
+                                    console.error('Ошибка создания пользователя:', error);
+                                    return null;
+                                }
+                                user = newUser;
+                            } else {
+                                await AppState.supabase
+                                    .from('users')
+                                    .update({ last_seen: new Date() })
+                                    .eq('id', tgUser.id);
+                            }
+
+                            const tgInfo = document.createElement('div');
+                            tgInfo.id = 'tg-user-info';
+                            tgInfo.className = 'tg-user';
+                            tgInfo.innerHTML = `
+                                <img src="${tgUser.photo_url || 'https://ui-avatars.com/api/?name=' + encodeURIComponent(user.display_name || 'User')}" class="tg-avatar">
+                                <span>${escapeHTML(user.display_name || tgUser.username || 'User')}</span>
+                            `;
+                            const header = document.querySelector('.app-header');
+                            if (header) header.appendChild(tgInfo);
+                            
+                            return user;
+                        } else {
+                            // Режим разработки
+                            let { data: user } = await AppState.supabase
+                                .from('users')
+                                .select('*')
+                                .eq('id', 123456789)
+                                .single();
+                            
+                            if (!user) {
+                                const { data: newUser } = await AppState.supabase
+                                    .from('users')
+                                    .insert({
+                                        id: 123456789,
+                                        username: 'fan_zenit',
+                                        display_name: 'Алексей_Смирнов',
+                                        bio: 'Болею за Зенит с 2007! ⚽',
+                                        last_seen: new Date()
+                                    })
+                                    .select()
+                                    .single();
+                                user = newUser;
+                            }
+                            
+                            const devBadge = document.createElement('div');
+                            devBadge.className = 'tg-user';
+                            devBadge.innerHTML = `<span>🧪 Тест: ${escapeHTML(user.display_name)}</span>`;
+                            document.querySelector('.app-header').appendChild(devBadge);
+                            return user;
+                        }
+                    } catch (error) {
+                        console.error('Error in initUser:', error);
+                        return null;
+                    }
+                }
+
+                AppState.currentUser = await initUser();
+                currentUser = AppState.currentUser;
+                const contentEl = document.getElementById('content');
+
+                // ========== ЗАГРУЗКА СПРАВОЧНИКОВ ==========
+                async function loadDictionaries() {
+                    try {
+                        const [
+                            { data: players },
+                            { data: tags },
+                            { data: leagues },
+                            { data: teams }
+                        ] = await Promise.all([
+                            AppState.supabase.from('players').select('id, name, surname'),
+                            AppState.supabase.from('tags').select('id, name, category'),
+                            AppState.supabase.from('leagues').select('id, name').order('name'),
+                            AppState.supabase.from('teams').select('id, name, league_id').order('name')
+                        ]);
+                        AppState.allPlayers = players || [];
+                        AppState.allTags = tags || [];
+                        AppState.allLeagues = leagues || [];
+                        AppState.allTeams = teams || [];
+                    } catch (error) {
+                        console.error('Error in loadDictionaries:', error);
+                    }
+                }
+
+                await loadDictionaries();
+
+                // ========== УТИЛИТА: АКТИВНАЯ ВКЛАДКА ==========
+                function setActiveNav(activeId) {
+                    ['nav-matches', 'nav-friends', 'nav-profile'].forEach(id => {
+                        const el = document.getElementById(id);
+                        if (el) el.classList.toggle('active', id === activeId);
+                    });
+                }
+
+                // ========== ПРИВЕТСТВЕННЫЙ ЭКРАН ==========
+                async function showOnboardingIfNeeded(user) {
+                    try {
+                        if (user.onboarding_shown) return;
+                        const modal = document.getElementById('onboarding-modal');
+                        if (!modal) return;
+                        modal.classList.remove('hidden');
+
+                        const startBtn = document.getElementById('onboarding-start-btn');
+                        const closeHandler = () => {
+                            modal.classList.add('hidden');
+                            AppState.supabase
+                                .from('users')
+                                .update({ onboarding_shown: true })
+                                .eq('id', user.id)
+                                .then(() => console.log('✅ Онбординг отмечен'));
+                        };
+                        startBtn.onclick = closeHandler;
+                        const closeSpan = modal.querySelector('.close');
+                        if (closeSpan) closeSpan.onclick = closeHandler;
+                    } catch (error) {
+                        console.error('Error in showOnboardingIfNeeded:', error);
+                    }
+                }
+
+                // ========== ЭКСПОРТ И ШЕРИНГ ДАННЫХ ==========
+                window.exportUserData = async function() {
+                    try {
+                        if (!currentUser) {
+                            alert('❌ Ошибка: пользователь не авторизован');
+                            return;
+                        }
+
+                        const userId = currentUser.id;
+                        const supabase = AppState.supabase;
+
+                        // 1. Профиль
+                        const { data: profile } = await supabase
+                            .from('users')
+                            .select('*')
+                            .eq('id', userId)
+                            .single();
+
+                        // 2. Оценки матчей с деталями
+                        const { data: matchRatings } = await supabase
+                            .from('ratings')
+                            .select(`
+                                *,
+                                match:matches!match_id (
+                                    league:leagues(name),
+                                    home_team:teams!matches_home_team_id_fkey(name, short_name),
+                                    away_team:teams!matches_away_team_id_fkey(name, short_name),
+                                    match_date, home_score, away_score,
+                                    referee:referees(name),
+                                    stadium:stadiums(name),
+                                    home_coach:coaches!matches_home_coach_id_fkey(name),
+                                    away_coach:coaches!matches_away_coach_id_fkey(name),
+                                    season
+                                ),
+                                tags:rating_tags!left ( tag:tags(name) )
+                            `)
+                            .eq('user_id', userId)
+                            .order('created_at', { ascending: false });
+
+                        // 3. Оценки игроков
+                        const { data: playerRatings } = await supabase
+                            .from('match_player_ratings')
+                            .select(`
+                                *,
+                                match:matches!match_id (
+                                    home_team:teams!matches_home_team_id_fkey(name),
+                                    away_team:teams!matches_away_team_id_fkey(name),
+                                    match_date
+                                ),
+                                player:players(name, surname, position)
+                            `)
+                            .eq('user_id', userId)
+                            .order('created_at', { ascending: false });
+
+                        // 4. Сообщения в чатах
+                        const { data: chatMessages } = await supabase
+                            .from('live_chat_messages')
+                            .select(`
+                                *,
+                                match:matches!match_id (
+                                    home_team:teams!matches_home_team_id_fkey(name),
+                                    away_team:teams!matches_away_team_id_fkey(name),
+                                    match_date
+                                )
+                            `)
+                            .eq('user_id', userId)
+                            .eq('is_deleted', false)
+                            .order('created_at', { ascending: false });
+
+                        // 5. Друзья
+                        const { data: friends } = await supabase
+                            .from('friends')
+                            .select(`
+                                friend:friends_friend_id_fkey (id, display_name, username, avatar_url)
+                            `)
+                            .eq('user_id', userId)
+                            .eq('status', 'accepted');
+
+                        // Подсчёт статистики
+                        const totalMatchRatings = matchRatings?.length || 0;
+                        const totalPlayerRatings = playerRatings?.length || 0;
+                        const totalChatMessages = chatMessages?.length || 0;
+
+                        let avgMatchRating = null;
+                        if (totalMatchRatings > 0) {
+                            const sum = matchRatings.reduce((acc, r) => acc + (r.match_rating || 0), 0);
+                            avgMatchRating = (sum / totalMatchRatings).toFixed(2);
+                        }
+
+                        // Любимая команда
+                        const teamCount = {};
+                        matchRatings?.forEach(r => {
+                            if (r.match?.home_team?.name) teamCount[r.match.home_team.name] = (teamCount[r.match.home_team.name] || 0) + 1;
+                            if (r.match?.away_team?.name) teamCount[r.match.away_team.name] = (teamCount[r.match.away_team.name] || 0) + 1;
+                        });
+                        let favoriteTeam = null, maxCount = 0;
+                        for (const [team, count] of Object.entries(teamCount)) {
+                            if (count > maxCount) { maxCount = count; favoriteTeam = team; }
+                        }
+
+                        // Любимый игрок
+                        const playerCount = {};
+                        playerRatings?.forEach(r => {
+                            if (r.player) {
+                                const name = `${r.player.name} ${r.player.surname}`;
+                                playerCount[name] = (playerCount[name] || 0) + 1;
+                            }
+                        });
+                        let favoritePlayer = null, maxPlayerCount = 0;
+                        for (const [player, count] of Object.entries(playerCount)) {
+                            if (count > maxPlayerCount) { maxPlayerCount = count; favoritePlayer = player; }
+                        }
+
+                        // Формируем объект для экспорта
+                        const exportData = {
+                            meta: {
+                                exported_at: new Date().toISOString(),
+                                app: 'FOOTBAZED',
+                                version: '2.0.0'
+                            },
+                            profile: {
+                                id: profile.id,
+                                display_name: profile.display_name,
+                                username: profile.username,
+                                bio: profile.bio,
+                                created_at: profile.created_at,
+                                profile_views: profile.profile_views
+                            },
+                            statistics: {
+                                total_match_ratings: totalMatchRatings,
+                                total_player_ratings: totalPlayerRatings,
+                                total_chat_messages: totalChatMessages,
+                                avg_match_rating: avgMatchRating,
+                                favorite_team: favoriteTeam,
+                                favorite_player: favoritePlayer
+                            },
+                            friends: friends?.map(f => ({
+                                id: f.friend.id,
+                                display_name: f.friend.display_name,
+                                username: f.friend.username
+                            })) || [],
+                            match_ratings: matchRatings?.map(r => ({
+                                match_id: r.match_id,
+                                date: r.match?.match_date,
+                                league: r.match?.league?.name,
+                                home_team: r.match?.home_team?.name,
+                                away_team: r.match?.away_team?.name,
+                                home_score: r.match?.home_score,
+                                away_score: r.match?.away_score,
+                                referee: r.match?.referee?.name,
+                                stadium: r.match?.stadium?.name,
+                                home_coach: r.match?.home_coach?.name,
+                                away_coach: r.match?.away_coach?.name,
+                                season: r.match?.season,
+                                ratings: {
+                                    match: r.match_rating,
+                                    home_team: r.home_team_rating,
+                                    away_team: r.away_team_rating,
+                                    referee: r.referee_rating,
+                                    home_coach: r.home_coach_rating,
+                                    away_coach: r.away_coach_rating
+                                },
+                                comment: r.comment,
+                                tags: r.tags?.map(t => t.tag?.name).filter(Boolean),
+                                created_at: r.created_at
+                            })) || [],
+                            player_ratings: playerRatings?.map(r => ({
+                                match_id: r.match_id,
+                                date: r.match?.match_date,
+                                match: r.match ? `${r.match.home_team?.name} — ${r.match.away_team?.name}` : null,
+                                player: r.player ? `${r.player.name} ${r.player.surname}` : null,
+                                position: r.player?.position,
+                                rating: r.rating,
+                                created_at: r.created_at
+                            })) || [],
+                            chat_messages: chatMessages?.map(m => ({
+                                match_id: m.match_id,
+                                match: m.match ? `${m.match.home_team?.name} — ${m.match.away_team?.name}` : null,
+                                message: m.message,
+                                created_at: m.created_at
+                            })) || []
+                        };
+
+                        // === JSON экспорт ===
+                        const jsonStr = JSON.stringify(exportData, null, 2);
+                        const jsonBlob = new Blob([jsonStr], { type: 'application/json' });
+                        const jsonUrl = URL.createObjectURL(jsonBlob);
+                        const jsonLink = document.createElement('a');
+                        jsonLink.href = jsonUrl;
+                        jsonLink.download = `footbazed_export_${profile.display_name || profile.id}_${new Date().toISOString().slice(0,10)}.json`;
+                        document.body.appendChild(jsonLink);
+                        jsonLink.click();
+                        document.body.removeChild(jsonLink);
+                        URL.revokeObjectURL(jsonUrl);
+
+                        // === CSV экспорт (плоская таблица оценок матчей) ===
+                        if (matchRatings?.length) {
+                            const csvData = matchRatings.map(r => ({
+                                Дата: r.match?.match_date?.slice(0,10),
+                                Лига: r.match?.league?.name,
+                                Хозяева: r.match?.home_team?.name,
+                                Гости: r.match?.away_team?.name,
+                                Счёт: `${r.match?.home_score ?? '?'}:${r.match?.away_score ?? '?'}`,
+                                Оценка_матча: r.match_rating,
+                                Оценка_хозяев: r.home_team_rating,
+                                Оценка_гостей: r.away_team_rating,
+                                Оценка_судьи: r.referee_rating,
+                                Оценка_тренера_хозяев: r.home_coach_rating,
+                                Оценка_тренера_гостей: r.away_coach_rating,
+                                Комментарий: r.comment,
+                                Теги: r.tags?.map(t => t.tag?.name).join(', '),
+                                Оценка_создана: r.created_at?.slice(0,10)
+                            }));
+                            const csv = Papa.unparse(csvData);
+                            const csvBlob = new Blob(["\uFEFF" + csv], { type: 'text/csv;charset=utf-8;' }); // BOM for Excel
+                            const csvUrl = URL.createObjectURL(csvBlob);
+                            const csvLink = document.createElement('a');
+                            csvLink.href = csvUrl;
+                            csvLink.download = `footbazed_matches_${profile.display_name || profile.id}_${new Date().toISOString().slice(0,10)}.csv`;
+                            document.body.appendChild(csvLink);
+                            csvLink.click();
+                            document.body.removeChild(csvLink);
+                            URL.revokeObjectURL(csvUrl);
+                        }
+
+                        // === Шеринг через Web Share API ===
+                        if (navigator.share) {
+                            try {
+                                await navigator.share({
+                                    title: 'Моя статистика FOOTBAZED',
+                                    text: `Я оценил ${totalMatchRatings} матчей и ${totalPlayerRatings} игроков в FOOTBAZED!`,
+                                    url: window.location.href
+                                });
+                            } catch (shareErr) {
+                                console.log('Шеринг отменён или не поддерживается');
+                            }
+                        } else {
+                            // fallback: копирование ссылки
+                            navigator.clipboard?.writeText(window.location.href);
+                            alert('✅ Ссылка скопирована в буфер обмена!');
+                        }
+
+                        alert('✅ Экспорт завершён! Файлы сохранены.');
+
+                    } catch (error) {
+                        console.error('Ошибка экспорта:', error);
+                        alert('❌ Ошибка при экспорте данных.');
+                    }
+                };
+
+                // ========== РЕНДЕРИНГ МАТЧЕЙ ==========
+                async function renderMatches() {
+                    try {
+                        let query = AppState.supabase
+                            .from('matches')
+                            .select(`
+                                *,
+                                home_team:teams!matches_home_team_id_fkey (id, name, short_name),
+                                away_team:teams!matches_away_team_id_fkey (id, name, short_name),
+                                league:leagues (id, name),
+                                referee:referees (name),
+                                stadium:stadiums (name),
+                                home_coach:coaches!matches_home_coach_id_fkey (name),
+                                away_coach:coaches!matches_away_coach_id_fkey (name),
+                                rating_agg:match_ratings_aggregate (avg_match_rating, bayesian_rating, total_ratings)
+                            `);
+
+                        if (AppState.currentFilters.live_mode) {
+                            query = query.eq('status', 'live');
+                        } else {
+                            if (AppState.currentFilters.league_id !== 'all')
+                                query = query.eq('league_id', AppState.currentFilters.league_id);
+                            if (AppState.currentFilters.team_id !== 'all')
+                                query = query.or(`home_team_id.eq.${AppState.currentFilters.team_id},away_team_id.eq.${AppState.currentFilters.team_id}`);
+                            if (AppState.currentFilters.status !== 'all')
+                                query = query.eq('status', AppState.currentFilters.status);
+                        }
+                        query = query.order('match_date', { ascending: false });
+
+                        const { data: matches, error } = await query;
+                        if (error) throw error;
+
+                        // Фильтры UI
+                        let filtersHtml = `
+                            <div class="filter-bar">
+                                <select id="filter-league" class="filter-select">
+                                    <option value="all">🏆 Все лиги</option>
+                                    ${AppState.allLeagues.map(l => `<option value="${l.id}" ${AppState.currentFilters.league_id == l.id ? 'selected' : ''}>${escapeHTML(l.name)}</option>`).join('')}
+                                </select>
+                                <select id="filter-team" class="filter-select">
+                                    <option value="all">⚽ Все команды</option>
+                                    ${AppState.allTeams.map(t => `<option value="${t.id}" ${AppState.currentFilters.team_id == t.id ? 'selected' : ''}>${escapeHTML(t.name)}</option>`).join('')}
+                                </select>
+                                <select id="filter-status" class="filter-select">
+                                    <option value="all">📅 Все матчи</option>
+                                    <option value="scheduled" ${AppState.currentFilters.status == 'scheduled' ? 'selected' : ''}>⏳ Ожидаются</option>
+                                    <option value="live" ${AppState.currentFilters.status == 'live' ? 'selected' : ''}>🔴 LIVE</option>
+                                    <option value="finished" ${AppState.currentFilters.status == 'finished' ? 'selected' : ''}>✅ Завершены</option>
+                                </select>
+                                <button id="toggle-live" class="live-toggle ${AppState.currentFilters.live_mode ? 'active' : ''}">
+                                    🔴 LIVE ${AppState.currentFilters.live_mode ? '(вкл)' : ''}
+                                </button>
+                            </div>
+                        `;
+
+                        if (!matches?.length) {
+                            contentEl.innerHTML = filtersHtml + '<div class="empty-state">📭 Нет матчей по выбранным фильтрам</div>';
+                            attachFilterListeners();
+                            return;
+                        }
+
+                        // Оценки текущего пользователя
+                        const { data: userRatings } = await AppState.supabase
+                            .from('ratings')
+                            .select('match_id')
+                            .eq('user_id', currentUser.id);
+                        const ratedMatchIds = new Set(userRatings?.map(r => r.match_id) || []);
+
+                        // Лучшие игроки (через RPC-функцию)
+                        let bestPlayerMap = new Map();
+                        try {
+                            const { data: bestPlayers } = await AppState.supabase
+                                .rpc('get_user_best_player_bulk', { 
+                                    p_user_id: currentUser.id, 
+                                    p_match_ids: matches.map(m => m.id) 
+                                });
+                            bestPlayers?.forEach(bp => bestPlayerMap.set(bp.match_id, bp.player_id));
+                        } catch (e) { console.warn('RPC get_user_best_player_bulk недоступна', e); }
+
+                        const playersMap = new Map(AppState.allPlayers.map(p => [p.id, p]));
+
+                        let matchesHtml = filtersHtml;
+                        matches.forEach(match => {
+                            const date = new Date(match.match_date).toLocaleString('ru-RU', { 
+                                day:'numeric', month:'long', hour:'2-digit', minute:'2-digit' 
+                            });
+                            const isLive = match.status === 'live';
+                            const isFinished = match.status === 'finished';
+                            const score = isFinished || isLive ? `${match.home_score ?? '?'} : ${match.away_score ?? '?'}` : '? : ?';
+                            const bayesian = match.rating_agg?.[0]?.bayesian_rating;
+                            const avg = match.rating_agg?.[0]?.avg_match_rating;
+                            const total = match.rating_agg?.[0]?.total_ratings || 0;
+                            const alreadyRated = ratedMatchIds.has(match.id);
+                            
+                            const bestPlayerId = bestPlayerMap.get(match.id);
+                            const bestPlayer = bestPlayerId ? playersMap.get(bestPlayerId) : null;
+                            const bestPlayerName = bestPlayer ? `${bestPlayer.name} ${bestPlayer.surname}` : null;
+
+                            const homeName = escapeHTML(match.home_team?.name || `Команда ${match.home_team_id}`);
+                            const awayName = escapeHTML(match.away_team?.name || `Команда ${match.away_team_id}`);
+                            const leagueName = escapeHTML(match.league?.name || 'Лига');
+
+                            matchesHtml += `
+                                <div class="match-card ${isLive ? 'live' : ''}" data-match-id="${match.id}">
+                                    <div class="match-header">
+                                        <span class="league">${leagueName} ${isLive ? '🔴 LIVE' : ''}</span>
+                                        <span>${date}</span>
+                                    </div>
+                                    <div class="teams">
+                                        <div class="team"><span class="team-name">${homeName}</span></div>
+                                        <div class="score">${score}</div>
+                                        <div class="team"><span class="team-name">${awayName}</span></div>
+                                    </div>
+                                    <div class="match-meta">
+                                        ${match.referee ? `<span>⚖️ ${escapeHTML(match.referee.name)}</span>` : ''}
+                                        ${match.stadium ? `<span>🏟️ ${escapeHTML(match.stadium.name)}</span>` : ''}
+                                        ${match.home_coach ? `<span>🧑‍🏫 ${escapeHTML(match.home_coach.name)}</span>` : ''}
+                                        ${match.away_coach ? `<span>🧑‍🏫 ${escapeHTML(match.away_coach.name)}</span>` : ''}
+                                    </div>
+                                    ${bestPlayerName ? `
+                                        <div style="margin-bottom:12px;">
+                                            <span class="best-player-badge">⭐ Ваш лучший: ${escapeHTML(bestPlayerName)}</span>
+                                        </div>
+                                    ` : ''}
+                                    <div class="rating-block">
+                                        <span class="rating-badge">
+                                            ⭐ ${bayesian ? bayesian.toFixed(1) : avg?.toFixed(1) || '0.0'} 
+                                            (${total} оценок)
+                                            ${bayesian ? '<small>байес</small>' : ''}
+                                        </span>
+                                        ${isFinished && !alreadyRated ? `
+                                            <button class="btn-rate" onclick="window.openRatingModal(${match.id})">⭐ Оценить</button>
+                                        ` : ''}
+                                        ${alreadyRated ? '<span style="color:var(--success);">✓ Вы оценили</span>' : ''}
+                                    </div>
+                                    ${isLive ? renderLiveChat(match.id) : ''}
+                                </div>
+                            `;
+                        });
+                        contentEl.innerHTML = matchesHtml;
+                        attachFilterListeners();
+                        
+                        if (AppState.currentFilters.live_mode) {
+                            document.querySelectorAll('[data-chat-container]').forEach(container => {
+                                const matchId = container.dataset.chatContainer;
+                                loadLiveChat(matchId, container);
+                            });
+                        }
+                    } catch (error) {
+                        console.error('Error in renderMatches:', error);
+                        contentEl.innerHTML = '<div class="empty-state">❌ Ошибка загрузки матчей</div>';
+                    }
+                }
+
+                function attachFilterListeners() {
+                    const leagueFilter = document.getElementById('filter-league');
+                    const teamFilter = document.getElementById('filter-team');
+                    const statusFilter = document.getElementById('filter-status');
+                    const liveToggle = document.getElementById('toggle-live');
+
+                    if (leagueFilter) leagueFilter.onchange = () => { 
+                        AppState.currentFilters.league_id = leagueFilter.value; 
+                        AppState.currentFilters.live_mode = false; 
+                        renderMatches(); 
+                    };
+                    if (teamFilter) teamFilter.onchange = () => { 
+                        AppState.currentFilters.team_id = teamFilter.value; 
+                        AppState.currentFilters.live_mode = false; 
+                        renderMatches(); 
+                    };
+                    if (statusFilter) statusFilter.onchange = () => { 
+                        AppState.currentFilters.status = statusFilter.value; 
+                        AppState.currentFilters.live_mode = false; 
+                        renderMatches(); 
+                    };
+                    if (liveToggle) liveToggle.onclick = () => { 
+                        AppState.currentFilters.live_mode = !AppState.currentFilters.live_mode; 
+                        renderMatches(); 
+                    };
+                }
+
+                // ========== LIVE-ЧАТ ==========
+                function renderLiveChat(matchId) {
+                    return `
+                        <div class="live-chat-container" data-chat-container="${matchId}">
+                            <h4 style="margin-bottom:12px;">💬 Чат матча <span style="color:var(--accent);">#${matchId}</span></h4>
+                            <div class="chat-messages" style="max-height:300px; overflow-y:auto; margin-bottom:12px;"></div>
+                            <div style="display:flex; gap:8px;">
+                                <input type="text" id="chat-input-${matchId}" placeholder="Написать сообщение..." style="flex:1; padding:12px; background:var(--bg-tertiary); border:1px solid var(--border); border-radius:40px; color:#fff;">
+                                <button class="btn" onclick="window.sendLiveMessage(${matchId})">➤</button>
+                            </div>
+                            <div id="chat-error-${matchId}" class="error-text" style="display:none; margin-top:8px;"></div>
+                        </div>
+                    `;
+                }
+
+                window.sendLiveMessage = async function(matchId) {
+                    try {
+                        const input = document.getElementById(`chat-input-${matchId}`);
+                        const errorDiv = document.getElementById(`chat-error-${matchId}`);
+                        const message = input.value.trim();
+                        if (!message) return;
+                        if (!window.isTextClean(message)) {
+                            errorDiv.style.display = 'block';
+                            errorDiv.textContent = '❌ Сообщение содержит запрещённые выражения.';
+                            return;
+                        }
+                        errorDiv.style.display = 'none';
+                        const cleanMessage = window.filterProfanity ? window.filterProfanity(message) : message;
+                        await AppState.supabase.from('live_chat_messages').insert({
+                            match_id: matchId,
+                            user_id: currentUser.id,
+                            message: cleanMessage
+                        });
+                        input.value = '';
+                        const container = document.querySelector(`[data-chat-container="${matchId}"] .chat-messages`);
+                        await loadLiveChat(matchId, container);
+                    } catch (error) {
+                        console.error('Error in sendLiveMessage:', error);
+                    }
+                };
+
+                async function loadLiveChat(matchId, container) {
+                    try {
+                        const { data: messages } = await AppState.supabase
+                            .from('live_chat_messages')
+                            .select(`
+                                *,
+                                user:users(display_name, username, avatar_url),
+                                likes:live_chat_likes(count)
+                            `)
+                            .eq('match_id', matchId)
+                            .eq('is_deleted', false)
+                            .order('created_at', { ascending: true })
+                            .limit(50);
+                        const { data: userLikes } = await AppState.supabase
+                            .from('live_chat_likes')
+                            .select('message_id')
+                            .eq('user_id', currentUser.id);
+                        const likedMessageIds = new Set(userLikes?.map(l => l.message_id) || []);
+                        let html = '';
+                        messages?.forEach(msg => {
+                            const userName = escapeHTML(msg.user?.display_name || msg.user?.username || 'User');
+                            const avatar = msg.user?.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(userName)}&background=2f354a&color=fff`;
+                            const isLiked = likedMessageIds.has(msg.id);
+                            html += `
+                                <div class="chat-message" data-message-id="${msg.id}">
+                                    <img src="${avatar}" class="chat-avatar" onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(userName)}'">
+                                    <div class="chat-content">
+                                        <div class="chat-meta">
+                                            <span class="chat-name" onclick="window.viewProfile(${msg.user_id})">${userName}</span>
+                                            <span>${new Date(msg.created_at).toLocaleTimeString('ru-RU', { hour:'2-digit', minute:'2-digit' })}</span>
+                                        </div>
+                                        <div class="chat-text">${escapeHTML(msg.message)}</div>
+                                        <button class="like-btn ${isLiked ? 'liked' : ''}" onclick="window.toggleLiveLike(${msg.id}, this)">
+                                            👍 <span class="like-count">${msg.likes?.[0]?.count || 0}</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            `;
+                        });
+                        container.innerHTML = html;
+                    } catch (error) {
+                        console.error('Error in loadLiveChat:', error);
+                    }
+                }
+
+                window.toggleLiveLike = async function(messageId, btn) {
+                    try {
+                        const { data: existing } = await AppState.supabase
+                            .from('live_chat_likes')
+                            .select('*')
+                            .eq('user_id', currentUser.id)
+                            .eq('message_id', messageId)
+                            .maybeSingle();
+                        if (existing) {
+                            await AppState.supabase.from('live_chat_likes').delete()
+                                .eq('user_id', currentUser.id)
+                                .eq('message_id', messageId);
+                            btn.classList.remove('liked');
+                        } else {
+                            await AppState.supabase.from('live_chat_likes').insert({ user_id: currentUser.id, message_id: messageId });
+                            btn.classList.add('liked');
+                        }
+                        const countSpan = btn.querySelector('.like-count');
+                        countSpan.textContent = parseInt(countSpan.textContent) + (existing ? -1 : 1);
+                    } catch (error) {
+                        console.error('Error in toggleLiveLike:', error);
+                    }
+                };
+
+                // ========== ПРОФИЛЬ ==========
+                window.viewProfile = async function(userId) {
+                    try {
+                        await renderProfile(userId);
+                        setActiveNav('nav-profile');
+                    } catch (error) {
+                        console.error('Error in viewProfile:', error);
+                    }
+                };
+
+                async function renderProfile(targetUserId = null) {
+                    try {
+                        const profileId = targetUserId || currentUser.id;
+                        const isOwnProfile = profileId === currentUser.id;
+
+                        const { data: user } = await AppState.supabase
+                            .from('users')
+                            .select('*')
+                            .eq('id', profileId)
+                            .single();
+
+                        if (!user) {
+                            contentEl.innerHTML = '<div class="empty-state">❌ Пользователь не найден</div>';
+                            return;
+                        }
+
+                        if (!isOwnProfile) {
+                            await AppState.supabase
+                                .from('users')
+                                .update({ profile_views: (user.profile_views || 0) + 1 })
+                                .eq('id', profileId);
+                            await AppState.supabase
+                                .from('profile_views')
+                                .insert({ profile_id: profileId, viewer_id: currentUser.id });
+                        }
+
+                        const [
+                            { count: matchRatingsCount },
+                            { count: playerRatingsCount },
+                            { count: commentsCount },
+                            { data: recentActivity }
+                        ] = await Promise.all([
+                            AppState.supabase.from('ratings').select('*', { count: 'exact', head: true }).eq('user_id', profileId),
+                            AppState.supabase.from('match_player_ratings').select('*', { count: 'exact', head: true }).eq('user_id', profileId),
+                            AppState.supabase.from('live_chat_messages').select('*', { count: 'exact', head: true }).eq('user_id', profileId),
+                            AppState.supabase.from('ratings')
+                                .select(`
+                                    *,
+                                    match:matches (
+                                        home_team:teams!matches_home_team_id_fkey (name),
+                                        away_team:teams!matches_away_team_id_fkey (name),
+                                        match_date, home_score, away_score
+                                    ),
+                                    best:players (name, surname)
+                                `)
+                                .eq('user_id', profileId)
+                                .order('created_at', { ascending: false })
+                                .limit(20)
+                        ]);
+
+                        let friendshipStatus = null;
+                        if (!isOwnProfile) {
+                            const { data: friend } = await AppState.supabase
+                                .from('friends')
+                                .select('status')
+                                .or(`and(user_id.eq.${currentUser.id},friend_id.eq.${profileId}),and(user_id.eq.${profileId},friend_id.eq.${currentUser.id})`)
+                                .maybeSingle();
+                            friendshipStatus = friend?.status || null;
+                        }
+
+                        let html = `
+                            <div class="profile-header">
+                                <img src="${user.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.display_name || user.username)}&size=80&background=3ccf91&color=0c0f1c`}" class="profile-avatar" onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(user.display_name || 'User')}'">
+                                <div style="flex:1;">
+                                    <h2 style="margin-bottom:8px;">${escapeHTML(user.display_name || user.username)}</h2>
+                                    ${user.bio ? `<div class="bio">${marked.parse(user.bio)}</div>` : ''}
+                                    <div style="margin-top:8px; color:var(--text-secondary);">
+                                        <span>📅 на сайте с ${new Date(user.created_at).toLocaleDateString('ru-RU')}</span>
+                                        ${!isOwnProfile ? `<span style="margin-left:16px;">👁️ ${user.profile_views || 0} просмотров</span>` : ''}
+                                    </div>
+                                    <div style="margin-top:16px; display:flex; gap:12px; flex-wrap:wrap;">
+                                        ${isOwnProfile ? `
+                                            <button class="btn" onclick="document.getElementById('profile-edit-modal').classList.remove('hidden'); loadProfileEdit()">✏️ Редактировать</button>
+                                            <button class="btn-follow" onclick="window.exportUserData()">📥 Экспорт данных</button>
+                                        ` : `
+                                            ${friendshipStatus === null ? `
+                                                <button class="btn-follow" onclick="window.sendFriendRequest(${profileId})">➕ Добавить в друзья</button>
+                                            ` : friendshipStatus === 'pending' ? `
+                                                <span style="background:var(--border); padding:8px 16px; border-radius:40px;">⏳ Заявка отправлена</span>
+                                            ` : friendshipStatus === 'accepted' ? `
+                                                <span style="background:var(--accent); color:var(--bg-primary); padding:8px 16px; border-radius:40px;">✓ В друзьях</span>
+                                                <button class="btn-follow" onclick="window.removeFriend(${profileId})">✖️ Удалить</button>
+                                            ` : ''}
+                                            <button class="btn-follow" onclick="window.compareWithUser(${profileId})">📊 Сравнить</button>
+                                        `}
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="profile-stats">
+                                <div class="stat-item">
+                                    <div class="stat-value">${matchRatingsCount || 0}</div>
+                                    <div class="stat-label">матчей оценено</div>
+                                </div>
+                                <div class="stat-item">
+                                    <div class="stat-value">${playerRatingsCount || 0}</div>
+                                    <div class="stat-label">игроков оценено</div>
+                                </div>
+                                <div class="stat-item">
+                                    <div class="stat-value">${commentsCount || 0}</div>
+                                    <div class="stat-label">комментариев</div>
+                                </div>
+                            </div>
+                        `;
+
+                        if (recentActivity?.length) {
+                            html += '<h3 style="margin:24px 0 12px;">📋 Хронология оценок</h3>';
+                            recentActivity.forEach(r => {
+                                const date = new Date(r.created_at).toLocaleString('ru-RU', { 
+                                    day:'numeric', month:'long', hour:'2-digit', minute:'2-digit' 
+                                });
+                                const match = r.match;
+                                const homeName = escapeHTML(match.home_team?.name || '?');
+                                const awayName = escapeHTML(match.away_team?.name || '?');
+                                const best = r.best ? `${escapeHTML(r.best.name)} ${escapeHTML(r.best.surname)}` : null;
+                                
+                                html += `
+                                    <div class="activity-card" style="background:var(--bg-secondary); border-radius:20px; padding:20px; margin-bottom:18px; border:1px solid var(--border);">
+                                        <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
+                                            <span>⚽ ${homeName} — ${awayName}</span>
+                                            <span style="color:var(--text-secondary);">${date}</span>
+                                        </div>
+                                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                                            <span class="rating-badge">📊 Матч: ${r.match_rating || '—'}</span>
+                                            ${best ? `<span class="rating-badge">⭐ Лучший: ${best}</span>` : ''}
+                                        </div>
+                                        ${r.comment ? `<p style="margin-top:8px; color:var(--text-secondary);">💬 ${escapeHTML(r.comment)}</p>` : ''}
+                                    </div>
+                                `;
+                            });
+                        }
+
+                        contentEl.innerHTML = html;
+                    } catch (error) {
+                        console.error('Error in renderProfile:', error);
+                        contentEl.innerHTML = '<div class="empty-state">❌ Ошибка загрузки профиля</div>';
+                    }
+                }
+
+                // ========== РЕДАКТИРОВАНИЕ ПРОФИЛЯ ==========
+                window.loadProfileEdit = async function() {
+                    try {
+                        const { data: user } = await AppState.supabase
+                            .from('users')
+                            .select('display_name, bio, show_recent_ratings')
+                            .eq('id', currentUser.id)
+                            .single();
+
+                        document.getElementById('edit-display-name').value = user.display_name || '';
+                        document.getElementById('edit-bio').value = user.bio || '';
+                        document.getElementById('edit-show-recent').checked = user.show_recent_ratings ?? true;
+                    } catch (error) {
+                        console.error('Error in loadProfileEdit:', error);
+                    }
+                };
+
+                document.getElementById('profile-edit-form').onsubmit = async (e) => {
+                    try {
+                        e.preventDefault();
+                        const displayName = document.getElementById('edit-display-name').value.trim();
+                        const bio = document.getElementById('edit-bio').value.trim();
+                        const showRecent = document.getElementById('edit-show-recent').checked;
+                        const errorEl = document.getElementById('display-name-error');
+
+                        if (!window.isTextClean(displayName) || !window.isTextClean(bio)) {
+                            errorEl.textContent = 'Никнейм или описание содержат запрещённые выражения';
+                            return;
+                        }
+
+                        const { data: existing } = await AppState.supabase
+                            .from('users')
+                            .select('id')
+                            .eq('display_name', displayName)
+                            .neq('id', currentUser.id)
+                            .maybeSingle();
+
+                        if (existing) {
+                            errorEl.textContent = 'Этот никнейм уже занят';
+                            return;
+                        }
+
+                        errorEl.textContent = '';
+
+                        await AppState.supabase
+                            .from('users')
+                            .update({
+                                display_name: displayName,
+                                bio: bio,
+                                show_recent_ratings: showRecent
+                            })
+                            .eq('id', currentUser.id);
+
+                        document.getElementById('profile-edit-modal').classList.add('hidden');
+                        await renderProfile();
+                    } catch (error) {
+                        console.error('Error in profile edit submit:', error);
+                    }
+                };
+
+                // ========== ДРУЗЬЯ ==========
+                async function renderFriends() {
+                    try {
+                        let html = `
+                            <h2 style="margin-bottom:16px;">👥 Друзья</h2>
+                            <div class="search-box">
+                                <input type="text" id="friend-search" class="search-input" placeholder="🔍 Найти пользователя по никнейму...">
+                                <button class="btn" onclick="window.searchFriends()">Поиск</button>
+                            </div>
+                            <div id="friend-search-results"></div>
+
+                            <div class="friends-tabs">
+                                <button id="tab-friends-list" class="friends-tab active" onclick="window.switchFriendsTab('list')">👥 Мои друзья</button>
+                                <button id="tab-friends-feed" class="friends-tab" onclick="window.switchFriendsTab('feed')">🌍 Лента</button>
+                            </div>
+                            <div id="friends-content"></div>
+                        `;
+                        contentEl.innerHTML = html;
+                        await renderFriendsList();
+                    } catch (error) {
+                        console.error('Error in renderFriends:', error);
+                        contentEl.innerHTML = '<div class="empty-state">❌ Ошибка загрузки друзей</div>';
+                    }
+                }
+
+                window.switchFriendsTab = function(tab) {
+                    document.getElementById('tab-friends-list').classList.toggle('active', tab === 'list');
+                    document.getElementById('tab-friends-feed').classList.toggle('active', tab === 'feed');
+                    if (tab === 'list') renderFriendsList();
+                    else renderFriendsFeed();
+                };
+
+                async function renderFriendsList() {
+                    try {
+                        const { data: pendingRequests } = await AppState.supabase
+                            .from('friends')
+                            .select(`
+                                *,
+                                user:users!friends_user_id_fkey (id, display_name, username, avatar_url)
+                            `)
+                            .eq('friend_id', currentUser.id)
+                            .eq('status', 'pending');
+
+                        let listHtml = '';
+                        if (pendingRequests?.length) {
+                            listHtml += '<h3 style="margin:24px 0 12px;">📨 Заявки в друзья</h3>';
+                            pendingRequests.forEach(req => {
+                                const name = escapeHTML(req.user?.display_name || req.user?.username || 'Пользователь');
+                                listHtml += `
+                                    <div class="friend-request" style="background:var(--bg-secondary); border-radius:20px; padding:20px; margin-bottom:18px;">
+                                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                                            <span><b>${name}</b> хочет добавить вас в друзья</span>
+                                            <div>
+                                                <button class="btn" onclick="window.acceptFriendRequest(${req.user_id})">✅ Принять</button>
+                                                <button class="btn-follow" onclick="window.rejectFriendRequest(${req.user_id})">❌ Отклонить</button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                `;
+                            });
+                        }
+
+                        const { data: friends } = await AppState.supabase
+                            .from('friends')
+                            .select(`
+                                *,
+                                friend:users!friends_friend_id_fkey (id, display_name, username, avatar_url, last_seen)
+                            `)
+                            .eq('user_id', currentUser.id)
+                            .eq('status', 'accepted');
+
+                        if (friends?.length) {
+                            listHtml += '<h3 style="margin:24px 0 12px;">👥 Мои друзья</h3>';
+                            friends.forEach(f => {
+                                const friend = f.friend;
+                                const name = escapeHTML(friend.display_name || friend.username || 'Пользователь');
+                                const lastSeen = new Date(friend.last_seen).toLocaleDateString('ru-RU');
+                                listHtml += `
+                                    <div class="user-row">
+                                        <div style="display:flex; align-items:center; gap:12px;">
+                                            <img src="${friend.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}`}" style="width:40px; height:40px; border-radius:50%;">
+                                            <div>
+                                                <div><b>${name}</b></div>
+                                                <div style="font-size:12px; color:var(--text-secondary);">Был(а): ${lastSeen}</div>
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <button class="btn-follow" onclick="window.viewProfile(${friend.id})">👤 Профиль</button>
+                                            <button class="btn-follow" onclick="window.removeFriend(${friend.id})">✖️</button>
+                                        </div>
+                                    </div>
+                                `;
+                            });
+                        }
+                        document.getElementById('friends-content').innerHTML = listHtml || '<div class="empty-state">👥 У вас пока нет друзей</div>';
+                    } catch (error) {
+                        console.error('Error in renderFriendsList:', error);
+                    }
+                }
+
+                async function renderFriendsFeed() {
+                    try {
+                        const { data: friends } = await AppState.supabase
+                            .from('friends')
+                            .select('friend_id')
+                            .eq('user_id', currentUser.id)
+                            .eq('status', 'accepted');
+                        const friendIds = friends?.map(f => f.friend_id) || [];
+                        friendIds.push(currentUser.id);
+
+                        const { data: activities } = await AppState.supabase
+                            .from('ratings')
+                            .select(`
+                                *,
+                                user:users(display_name, username, avatar_url),
+                                match:matches (
+                                    home_team:teams!matches_home_team_id_fkey (name),
+                                    away_team:teams!matches_away_team_id_fkey (name),
+                                    home_score, away_score
+                                ),
+                                best:players (name, surname)
+                            `)
+                            .in('user_id', friendIds)
+                            .order('created_at', { ascending: false })
+                            .limit(50);
+
+                        let feedHtml = '<h3 style="margin-bottom:16px;">🌍 Активность друзей</h3>';
+                        if (!activities?.length) {
+                            feedHtml += '<div class="empty-state">📭 У ваших друзей пока нет оценок</div>';
+                        } else {
+                            activities.forEach(a => {
+                                const userName = escapeHTML(a.user?.display_name || a.user?.username || 'Пользователь');
+                                const userAvatar = a.user?.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(userName)}`;
+                                const match = a.match;
+                                const homeName = escapeHTML(match.home_team?.name || '?');
+                                const awayName = escapeHTML(match.away_team?.name || '?');
+                                const score = `${match.home_score ?? '?'} : ${match.away_score ?? '?'}`;
+                                const best = a.best ? `${escapeHTML(a.best.name)} ${escapeHTML(a.best.surname)}` : '—';
+                                const date = new Date(a.created_at).toLocaleString('ru-RU', { 
+                                    day:'numeric', month:'long', hour:'2-digit', minute:'2-digit' 
+                                });
+
+                                feedHtml += `
+                                    <div class="activity-card" style="background:var(--bg-secondary); border-radius:20px; padding:20px; margin-bottom:18px; border:1px solid var(--border);">
+                                        <div style="display:flex; align-items:center; gap:12px; margin-bottom:12px;">
+                                            <img src="${userAvatar}" style="width:32px; height:32px; border-radius:50%;">
+                                            <span><b>${userName}</b> оценил(а) матч</span>
+                                            <span style="color:var(--text-secondary);">${date}</span>
+                                        </div>
+                                        <div style="display:flex; justify-content:space-between;">
+                                            <span>⚽ ${homeName} — ${awayName}</span>
+                                            <span style="color:var(--accent);">${score}</span>
+                                        </div>
+                                        <div style="margin-top:12px; display:flex; gap:8px;">
+                                            <span class="rating-badge">📊 Матч: ${a.match_rating || '—'}</span>
+                                            <span class="rating-badge">⭐ Лучший: ${best}</span>
+                                        </div>
+                                        ${a.comment ? `<p style="margin-top:12px; color:var(--text-secondary);">💬 ${escapeHTML(a.comment)}</p>` : ''}
+                                        <button class="btn-follow" onclick="window.viewProfile(${a.user_id})" style="margin-top:12px;">👤 Профиль</button>
+                                    </div>
+                                `;
+                            });
+                        }
+                        document.getElementById('friends-content').innerHTML = feedHtml;
+                    } catch (error) {
+                        console.error('Error in renderFriendsFeed:', error);
+                    }
+                }
+
+                window.searchFriends = async function() {
+                    try {
+                        const query = document.getElementById('friend-search').value.trim();
+                        if (!query) return;
+                        const { data: users } = await AppState.supabase
+                            .from('users')
+                            .select('id, display_name, username, avatar_url, bio')
+                            .ilike('display_name', `%${query}%`)
+                            .neq('id', currentUser.id)
+                            .limit(20);
+                        let html = '<h4 style="margin:16px 0 8px;">Результаты поиска:</h4>';
+                        if (!users?.length) html += '<p style="color:var(--text-secondary);">Пользователи не найдены</p>';
+                        else {
+                            users.forEach(u => {
+                                const name = escapeHTML(u.display_name || u.username || 'User');
+                                html += `
+                                    <div class="user-row">
+                                        <div style="display:flex; align-items:center; gap:12px;">
+                                            <img src="${u.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}`}" style="width:40px; height:40px; border-radius:50%;">
+                                            <div>
+                                                <div><b>${name}</b></div>
+                                                ${u.bio ? `<div style="font-size:12px; color:var(--text-secondary);">${escapeHTML(u.bio.substring(0,50))}...</div>` : ''}
+                                            </div>
+                                        </div>
+                                        <button class="btn-follow" onclick="window.sendFriendRequest(${u.id}); this.disabled=true; this.innerText='✓ Отправлено'">➕ Добавить</button>
+                                    </div>
+                                `;
+                            });
+                        }
+                        document.getElementById('friend-search-results').innerHTML = html;
+                    } catch (error) {
+                        console.error('Error in searchFriends:', error);
+                    }
+                };
+
+                window.sendFriendRequest = async function(targetUserId) {
+                    try {
+                        await AppState.supabase.from('friends').insert({
+                            user_id: currentUser.id,
+                            friend_id: targetUserId,
+                            status: 'pending',
+                            action_user_id: currentUser.id
+                        });
+                        await renderFriends();
+                    } catch (error) {
+                        console.error('Error in sendFriendRequest:', error);
+                    }
+                };
+
+                window.acceptFriendRequest = async function(requesterId) {
+                    try {
+                        await AppState.supabase
+                            .from('friends')
+                            .update({ status: 'accepted', updated_at: new Date() })
+                            .eq('user_id', requesterId)
+                            .eq('friend_id', currentUser.id);
+                        await renderFriends();
+                    } catch (error) {
+                        console.error('Error in acceptFriendRequest:', error);
+                    }
+                };
+
+                window.rejectFriendRequest = async function(requesterId) {
+                    try {
+                        await AppState.supabase
+                            .from('friends')
+                            .delete()
+                            .eq('user_id', requesterId)
+                            .eq('friend_id', currentUser.id);
+                        await renderFriends();
+                    } catch (error) {
+                        console.error('Error in rejectFriendRequest:', error);
+                    }
+                };
+
+                window.removeFriend = async function(friendId) {
+                    try {
+                        await AppState.supabase
+                            .from('friends')
+                            .delete()
+                            .or(`and(user_id.eq.${currentUser.id},friend_id.eq.${friendId}),and(user_id.eq.${friendId},friend_id.eq.${currentUser.id})`);
+                        await renderFriends();
+                    } catch (error) {
+                        console.error('Error in removeFriend:', error);
+                    }
+                };
+
+                window.compareWithUser = async function(otherUserId) {
+                    try {
+                        const { data: compatibility } = await AppState.supabase
+                            .rpc('match_compatibility', { user1: currentUser.id, user2: otherUserId });
+                        alert(`📊 Ваше совпадение с этим пользователем: ${compatibility || 0}%`);
+                    } catch (error) {
+                        console.error('Error in compareWithUser:', error);
+                        alert('❌ Ошибка при сравнении');
+                    }
+                };
+
+                // ========== МОДАЛКА ОЦЕНКИ ==========
+                window.openRatingModal = async function(matchId) {
+                    try {
+                        document.getElementById('match-id').value = matchId;
+                        
+                        const { data: squad } = await AppState.supabase
+                            .from('match_squads')
+                            .select(`
+                                player_id, is_starting, shirt_number, minutes_played, team_id,
+                                player:players (name, surname, position)
+                            `)
+                            .eq('match_id', matchId)
+                            .order('team_id', { ascending: true })
+                            .order('is_starting', { ascending: false });
+
+                        const { data: existingPlayerRatings } = await AppState.supabase
+                            .from('match_player_ratings')
+                            .select('player_id, rating')
+                            .eq('user_id', currentUser.id)
+                            .eq('match_id', matchId);
+                        const existingRatingsMap = new Map();
+                        existingPlayerRatings?.forEach(r => existingRatingsMap.set(r.player_id, r.rating));
+
+                        const { data: matchDetails } = await AppState.supabase
+                            .from('matches')
+                            .select('home_team:teams!matches_home_team_id_fkey(id, name), away_team:teams!matches_away_team_id_fkey(id, name)')
+                            .eq('id', matchId)
+                            .single();
+
+                        const homeTeamName = matchDetails?.home_team?.name || 'Хозяева';
+                        const awayTeamName = matchDetails?.away_team?.name || 'Гости';
+                        const homeTeamId = matchDetails?.home_team?.id;
+                        const awayTeamId = matchDetails?.away_team?.id;
+
+                        const homeTeamPlayers = squad?.filter(p => p.team_id === homeTeamId) || [];
+                        const awayTeamPlayers = squad?.filter(p => p.team_id === awayTeamId) || [];
+
+                        let playersHtml = '';
+                        
+                        playersHtml += `<div class="team-section"><div class="team-section-title">🏠 ${escapeHTML(homeTeamName)}</div>`;
+                        homeTeamPlayers.forEach(p => {
+                            const playerName = `${p.player?.name || ''} ${p.player?.surname || ''}`.trim();
+                            const position = p.player?.position || '';
+                            const status = p.is_starting ? 'Основа' : `${p.minutes_played || 0}' заменa`;
+                            const existingRating = existingRatingsMap.get(p.player_id) || '';
+                            playersHtml += `
+                                <div class="player-rating-row" data-player-id="${p.player_id}">
+                                    <div class="player-info">
+                                        <span class="player-name">${escapeHTML(playerName)}</span>
+                                        <span class="player-meta">${escapeHTML(position)} • ${escapeHTML(status)} • №${p.shirt_number || '?'}</span>
+                                    </div>
+                                    <input type="number" class="rating-input" data-player-id="${p.player_id}" 
+                                           min="1" max="10" placeholder="1-10" value="${existingRating}">
+                                </div>
+                            `;
+                        });
+                        playersHtml += `</div>`;
+
+                        playersHtml += `<div class="team-section"><div class="team-section-title">🏟️ ${escapeHTML(awayTeamName)}</div>`;
+                        awayTeamPlayers.forEach(p => {
+                            const playerName = `${p.player?.name || ''} ${p.player?.surname || ''}`.trim();
+                            const position = p.player?.position || '';
+                            const status = p.is_starting ? 'Основа' : `${p.minutes_played || 0}' заменa`;
+                            const existingRating = existingRatingsMap.get(p.player_id) || '';
+                            playersHtml += `
+                                <div class="player-rating-row" data-player-id="${p.player_id}">
+                                    <div class="player-info">
+                                        <span class="player-name">${escapeHTML(playerName)}</span>
+                                        <span class="player-meta">${escapeHTML(position)} • ${escapeHTML(status)} • №${p.shirt_number || '?'}</span>
+                                    </div>
+                                    <input type="number" class="rating-input" data-player-id="${p.player_id}" 
+                                           min="1" max="10" placeholder="1-10" value="${existingRating}">
+                                </div>
+                            `;
+                        });
+                        playersHtml += `</div>`;
+
+                        document.getElementById('players-ratings-container').innerHTML = playersHtml;
+
+                        const tagsContainer = document.getElementById('tags-container');
+                        tagsContainer.innerHTML = '';
+                        AppState.allTags.forEach(t => {
+                            const label = document.createElement('label');
+                            label.style.cssText = 'display:flex; align-items:center; gap:5px; background:var(--border); padding:5px 12px; border-radius:30px;';
+                            label.innerHTML = `<input type="checkbox" name="tag" value="${t.id}"> ${escapeHTML(t.name)}`;
+                            tagsContainer.appendChild(label);
+                        });
+
+                        document.getElementById('rating-modal').classList.remove('hidden');
+                    } catch (error) {
+                        console.error('Error in openRatingModal:', error);
+                    }
+                };
+
+                document.querySelectorAll('.close').forEach(el => {
+                    el.onclick = () => {
+                        const modal = el.closest('.modal');
+                        if (modal) modal.classList.add('hidden');
+                    };
+                });
+
+                document.getElementById('rating-form').onsubmit = async (e) => {
+                    try {
+                        e.preventDefault();
+                        const comment = document.getElementById('comment').value;
+                        if (!window.isTextClean(comment)) {
+                            document.getElementById('comment-error').style.display = 'block';
+                            document.getElementById('comment-error').textContent = '❌ Комментарий содержит запрещённые выражения';
+                            return;
+                        }
+                        document.getElementById('comment-error').style.display = 'none';
+                        
+                        const matchId = parseInt(document.getElementById('match-id').value);
+                        const matchRating = parseInt(document.getElementById('match-rating').value) || null;
+                        const homeRating = parseInt(document.getElementById('home-rating').value) || null;
+                        const awayRating = parseInt(document.getElementById('away-rating').value) || null;
+                        const refereeRating = parseInt(document.getElementById('referee-rating').value) || null;
+                        const homeCoachRating = parseInt(document.getElementById('home-coach-rating').value) || null;
+                        const awayCoachRating = parseInt(document.getElementById('away-coach-rating').value) || null;
+                        const cleanComment = window.filterProfanity ? window.filterProfanity(comment) : comment;
+
+                        const { data: existingRating } = await AppState.supabase
+                            .from('ratings')
+                            .select('id')
+                            .eq('user_id', currentUser.id)
+                            .eq('match_id', matchId)
+                            .maybeSingle();
+
+                        let ratingId;
+                        if (existingRating) {
+                            const { data: updated } = await AppState.supabase
+                                .from('ratings')
+                                .update({
+                                    match_rating: matchRating,
+                                    home_team_rating: homeRating,
+                                    away_team_rating: awayRating,
+                                    referee_rating: refereeRating,
+                                    home_coach_rating: homeCoachRating,
+                                    away_coach_rating: awayCoachRating,
+                                    comment: cleanComment,
+                                    updated_at: new Date()
+                                })
+                                .eq('id', existingRating.id)
+                                .select()
+                                .single();
+                            ratingId = existingRating.id;
+                        } else {
+                            const { data: newRating } = await AppState.supabase
+                                .from('ratings')
+                                .insert({
+                                    user_id: currentUser.id,
+                                    match_id: matchId,
+                                    match_rating: matchRating,
+                                    home_team_rating: homeRating,
+                                    away_team_rating: awayRating,
+                                    referee_rating: refereeRating,
+                                    home_coach_rating: homeCoachRating,
+                                    away_coach_rating: awayCoachRating,
+                                    comment: cleanComment
+                                })
+                                .select()
+                                .single();
+                            ratingId = newRating?.id;
+                        }
+
+                        const playerInputs = document.querySelectorAll('.rating-input');
+                        const playerRatings = [];
+                        playerInputs.forEach(input => {
+                            const playerId = parseInt(input.dataset.playerId);
+                            const rating = parseInt(input.value);
+                            if (rating >= 1 && rating <= 10) {
+                                playerRatings.push({
+                                    user_id: currentUser.id,
+                                    match_id: matchId,
+                                    player_id: playerId,
+                                    rating: rating
+                                });
+                            }
+                        });
+
+                        if (playerRatings.length > 0) {
+                            await AppState.supabase
+                                .from('match_player_ratings')
+                                .upsert(playerRatings, { onConflict: 'user_id, match_id, player_id' });
+                        }
+
+                        if (ratingId) {
+                            const tagIds = Array.from(document.querySelectorAll('input[name="tag"]:checked')).map(cb => parseInt(cb.value));
+                            if (tagIds.length > 0) {
+                                await AppState.supabase.from('rating_tags').upsert(
+                                    tagIds.map(tag_id => ({ rating_id: ratingId, tag_id })),
+                                    { onConflict: 'rating_id, tag_id' }
+                                );
+                            }
+                        }
+
+                        alert('✅ Все оценки сохранены!');
+                        document.getElementById('rating-modal').classList.add('hidden');
+                        document.getElementById('rating-form').reset();
+                        renderMatches();
+                    } catch (error) {
+                        console.error('Error in rating submit:', error);
+                        alert('❌ Ошибка сохранения оценок');
+                    }
+                };
+
+                // ========== НАВИГАЦИЯ ==========
+                document.getElementById('nav-matches').onclick = () => {
+                    setActiveNav('nav-matches');
+                    renderMatches();
+                };
+                document.getElementById('nav-friends').onclick = () => {
+                    setActiveNav('nav-friends');
+                    renderFriends();
+                };
+                document.getElementById('nav-profile').onclick = () => {
+                    setActiveNav('nav-profile');
+                    renderProfile();
+                };
+
+                // ========== СТАРТ ==========
+                await showOnboardingIfNeeded(currentUser);
+                renderMatches();
+            } catch (error) {
+                console.error('Critical error in app initialization:', error);
+                document.getElementById('content').innerHTML = '<div class="empty-state">❌ Критическая ошибка приложения</div>';
+            }
+        })();
+    </script>
+</body>
+</html>
